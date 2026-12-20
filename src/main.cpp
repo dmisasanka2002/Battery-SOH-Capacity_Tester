@@ -1,87 +1,89 @@
 #include <Arduino.h>
-#include <Wire.h>
+#include <SPI.h>
+#include <SD.h>
+#include <WiFi.h>
+#include <time.h>
+#include "config.h"
+#include "state.h"
+#include "adc.h"
+#include "sensors.h"
+#include "relays.h"
+#include "test_control.h"
+#include "web_server.h"
 
-#include "Config.h"
-#include "Pins.h"
-
-#include "sensors/ads1115.h"
-#include "sensors/voltage_sensor.h"
-#include "sensors/acs712.h"
-
-#include "rtc/rtc_manager.h"
-#include "control/test_controller.h"
-#include "storage/sd_logger.h"
-#include "web/web_dashboard.h"
-#include "sensors/live_monitor.h"
+// ============================================================
+// SETUP
+// ============================================================
 
 void setup()
 {
-    Serial.begin(SERIAL_BAUD);
-    delay(1000);
+  // Relays first: both OFF before anything else.
+  relaysBegin();
 
-    Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  Serial.begin(SERIAL_BAUD);
 
-    Serial.println("================================");
-    Serial.println("BATTERY CELL HEALTH MONITOR");
-    Serial.println("================================");
+  // DHT11
+  sensorsBegin();
 
-    if (!rtcBegin())
-    {
-        Serial.println("WARNING: continuing without RTC. Timestamps will be invalid.");
-    }
+  // I2C + ADS1115 check
+  bool a = adcBegin();
 
-    if (!adcManager.begin(ADS1115_I2C_ADDRESS))
-    {
-        Serial.println("ERROR: ADS1115 not detected.");
-        while (true) delay(1000);
-    }
+  adcReady = a;
 
-    Serial.printf("ACS712 zero-current voltage: %.4f V\n", acs712GetZeroVoltage());
+  // SD card
+  SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
 
-        Serial.printf("ACS712 pin voltage (A1): %.1f mV\n",
-                  adcManager.readMillivolts(CURRENT_ADC_CHANNEL));
+  bool s = SD.begin(SD_CS);
 
-    if (acs712Calibrate())
-    {
-        Serial.printf("ACS712 zero-current voltage: %.4f V\n", acs712GetZeroVoltage());
-    }
-    else
-    {
-        Serial.println("WARNING: ACS712 zero check failed. Current will show nan.");
-        Serial.println("Expected about 2500 mV on A1 with no current flowing.");
-    }
+  ready = a && s;
 
-    if (!sdLogger.begin())
-    {
-        Serial.println("ERROR: SD card not detected.");
-        while (true) delay(1000);
-    }
+  status = ready ? "Ready" : "ADC or SD initialization failed";
 
-    testControllerBegin();
-    webDashboardBegin();
+  // Time zone
+  setenv("TZ", TIME_ZONE, 1);
 
-    Serial.println("READY.");
+  tzset();
+
+  // Wi-Fi access point
+  WiFi.mode(WIFI_AP);
+
+  WiFi.softAP(WIFI_NAME, WIFI_PASSWORD);
+
+  if (SERIAL_EVENTS)
+  {
+    Serial.println("\n# Battery Tester R6 Checked ADC + DHT11");
+
+    Serial.println(a ? "# ADS1115: OK" : "# ADS1115: FAILED");
+
+    Serial.println(s ? "# SD card: OK" : "# SD card: FAILED");
+
+    Serial.println("# DHT11: Initialized on GPIO 4");
+
+    Serial.print("# Dashboard: http://");
+
+    Serial.println(WiFi.softAPIP());
+
+    Serial.println("# Connect to Wi-Fi: " + String(WIFI_NAME));
+
+    Serial.println("# Both relays OFF; waiting for test configuration");
+  }
+
+  webBegin();
 }
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
 
 void loop()
 {
-    webDashboardHandle();
+  webHandle();
 
-    LiveReading reading;
+  if (!running)
+  {
+    idleStep();
+    return;
+  }
 
-    if (liveMonitorUpdate(reading))
-    {
-        webDashboardUpdate(reading.voltage,
-                           reading.current,
-                           reading.batteryTemperature,
-                           reading.environmentTemperature);
-
-        // Print before the controller runs so the printed method
-        // matches the method written to the CSV row.
-        liveMonitorPrint(reading, testControllerGetCurrentMethodName());
-
-        testControllerUpdate(reading);
-    }
-
-    delay(2);
+  runTestStep();
 }

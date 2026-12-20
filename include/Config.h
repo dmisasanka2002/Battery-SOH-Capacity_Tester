@@ -1,102 +1,121 @@
-#ifndef CONFIG_H
-#define CONFIG_H
+#pragma once
 
-
-#include <stdint.h>
+#include <Arduino.h>
 #include <Adafruit_ADS1X15.h>
 
-
-#define SERIAL_BAUD 115200
-
-constexpr bool SERIAL_LIVE_PRINT = true;
-constexpr uint32_t SERIAL_PRINT_EVERY_N_SAMPLES = 1;   // 1 = print every 100 ms sample
-
-// A floating ADS1115 input reads random values, not zero.
-
-
 // ============================================================
-// GLOBAL TIMING
+// USER CONFIGURATION - edit settings here before uploading
 // ============================================================
 
-constexpr uint32_t LOG_INTERVAL_MS = 100;
+// DHT11 configuration
+#define DHTPIN 4
+#define DHTTYPE DHT11
 
-constexpr bool ENVIRONMENT_NTC_INSTALLED = false;
+const uint32_t DHT_INTERVAL_MS = 1000;
 
-// ACS712 current sensor on ADS1115 channel CURRENT_ADC_CHANNEL.
-// Sensitivity: 5 A part 0.185 V/A, 20 A part 0.100 V/A, 30 A part 0.066 V/A.
-constexpr float ACS712_SENSITIVITY_V_PER_A = 0.185f;
+// Main hardware configuration
+const int CHARGE = 27, DISCHARGE = 26, SD_CS = 5;
+const int I2C_SDA = 22, I2C_SCL = 21, SD_SCK = 18, SD_MISO = 19, SD_MOSI = 23;
 
-// Output at 0 A is half the ACS712 supply (2.5 V on a 5 V supply).
-constexpr float ACS712_ZERO_CURRENT_VOLTAGE = 2.500f;
-constexpr float ACS712_ZERO_VALID_TOLERANCE_V = 0.200f;
-constexpr uint16_t ACS712_ZERO_CAL_SAMPLES = 200;
+const int RELAY_ON = LOW, RELAY_OFF = HIGH;
 
-// Divider between the ACS712 output and the ADS1115 pin: R2 / (R1 + R2).
-// Use 1.0f when the output goes straight to the ADS1115.
-constexpr float ACS712_DIVIDER_RATIO = 1.0f;
+// ADS1115 channels
+// A3 environmental NTC has been removed.
+const int VOLTAGE_CH = 0, CURRENT_CH = 1, BATTERY_NTC_CH = 2;
 
-// Use -1.0f if charging reads negative and discharging reads positive.
-constexpr float ACS712_CURRENT_SIGN = 1.0f;
+constexpr adsGain_t ADS_GAIN = GAIN_ONE;
+static_assert(ADS_GAIN == GAIN_ONE, "Recalibrate A0 before changing gain");
 
-// ============================================================
-// ADS1115 CONFIGURATION
-// ============================================================
+// A0 calibration
+const float ACS_R_TOP = 20000, ACS_R_BOTTOM = 10000, ACS_SENSITIVITY = 0.100f;
 
-constexpr adsGain_t ADS1115_GAIN = GAIN_ONE;
+constexpr float VOLTAGE_CALIBRATION_SLOPE = 0.000396f;
+constexpr float VOLTAGE_CALIBRATION_INTERCEPT = -0.010184f;
 
-constexpr uint16_t ADC_SAMPLES_PER_MEASUREMENT = 5;
+const float currentCalibration = 1, acsZeroVoltage = 2.500;
 
-constexpr uint16_t ADC_SAMPLE_DELAY_MS = 1;
+const uint16_t ADC_RATE = RATE_ADS1115_475SPS;
+const uint32_t SD_FLUSH_MS = 1000;
 
+// NTC configuration (battery temperature only)
+const float NTC_R0 = 100000, NTC_FIXED = 100000, NTC_BETA = 3950;
+const float NTC_T0 = 298.15f, NTC_SUPPLY = 3.3f;
+const float NTC_RAIL_MARGIN = 0.001f;
 
+const uint32_t DEAD_MS = 5000, LOG_MS = 100, IDLE_DELAY_MS = 2;
 
-// ============================================================
-// VOLTAGE SENSOR CALIBRATION
-// ============================================================
-//
-// Vbattery = slope * RawADC + intercept
-//
-// Replace these with your actual calibrated values.
-//
+const uint32_t DEFAULT_MODULE = 1, DEFAULT_CYCLE = 1, DEFAULT_COUNT = 1;
+const bool DEFAULT_CYCLING = false;
 
-constexpr float VOLTAGE_CALIBRATION_SLOPE =
-    0.000396f;
+// Battery test defaults
+const float DEFAULT_CHARGE_V = 8.6f, DEFAULT_DISCHARGE_V = 6.0f;
+const float HARD_CHARGE_V = 8.6f, HARD_DISCHARGE_V = 5.9f, HARD_MAX_T = 40.0f;
 
-constexpr float VOLTAGE_CALIBRATION_INTERCEPT =
-    -0.010184f;
+const uint32_t MIN_CHARGE_REST_SEC = 120, MIN_DISCHARGE_REST_SEC = 300;
 
+const uint32_t DEFAULT_CHARGE_REST_SEC = 900;
+const uint32_t DEFAULT_DISCHARGE_REST_SEC = 300;
 
-// ============================================================
-// VOLTAGE SAFETY LIMITS
-// ============================================================
+const float DEFAULT_MAX_I = 5.0f;
+const float DEFAULT_MAX_T = 40.0f, DEFAULT_TEMP_RATE = 1.0f;
 
-constexpr float MIN_EXPECTED_BATTERY_VOLTAGE =
-    0.0f;
+const bool DEFAULT_NDV = false;
+const float DEFAULT_NDV_DROP = 0.030f;
 
-constexpr float MAX_EXPECTED_BATTERY_VOLTAGE =
-    12.0f;
+const uint32_t DEFAULT_NDV_HOLDOFF_SEC = 300, DEFAULT_NDV_CONFIRM_SEC = 30;
 
+const uint32_t TREND_WINDOW_MS = 60000, TREND_UPDATE_MS = 1000;
 
+const float MAX_TEMP_RATE = 1.0f, MIN_NDV_DROP = 0.010f;
 
-// INA226 current sensor
-// constexpr uint8_t INA226_I2C_ADDRESS = 0x40;
-// constexpr float INA226_SHUNT_RESISTOR_OHMS = 0.1f;      // match your shunt
-// constexpr float INA226_MAX_EXPECTED_CURRENT_A = 5.0f;   // match your test current
+const uint32_t MIN_NDV_HOLDOFF_SEC = 300, MIN_NDV_CONFIRM_SEC = 30;
 
-// NTC thermistors (voltage divider: Vcc -> R_SERIES -> ADC node -> NTC -> GND)
-constexpr float NTC_SUPPLY_VOLTAGE = 3.3f;
-constexpr float NTC_SERIES_RESISTOR_OHMS = 10000.0f;
-constexpr float NTC_R25_OHMS = 10000.0f;
-constexpr float NTC_BETA = 3950.0f;
-constexpr float MIN_EXPECTED_TEMPERATURE_C = -10.0f;
-constexpr float MAX_EXPECTED_TEMPERATURE_C = 80.0f;
+const uint32_t MAX_ID = 1000000, MAX_CONFIG_SECONDS = 86400;
 
-// Wi-Fi access point
-constexpr char WIFI_AP_SSID[] = "BatteryTester";
-constexpr char WIFI_AP_PASSWORD[] = "battery123";
+const float MAX_ALLOWED_I = 5.0f;
 
-// Test sequence
-constexpr uint8_t MAX_SEQUENCE_LENGTH = 10;
-constexpr uint32_t METHOD_STEP_DURATION_MS = 10000;   // placeholder for testing, will be replaced by actual duration in the test method
+const char WIFI_NAME[] = "BatteryTester";
+const char WIFI_PASSWORD[] = "battery123";
 
-#endif
+const char TIME_ZONE[] = "IST-5:30";
+
+const char MODULE_PREFIX[] = "/Module_";
+const char CYCLE_PREFIX[] = "Cycle_";
+
+// Updated CSV header
+const char CSV_HEADER[] =
+    "Timestamp,Elapsed Time (ms),Module Nb.,Voltage,Current,"
+    "Battery Temperature,Env. Temperature,Env. Humidity (%),"
+    "Mode,Method,Cycle Nb.";
+
+const uint16_t WEB_PORT = 80, I2C_TIMEOUT_MS = 10;
+
+const uint32_t I2C_CLOCK_HZ = 100000;
+const uint32_t ADC_CONVERSION_TIMEOUT_MS = 20;
+
+const uint8_t ADC_ADDRESS = 0x48;
+const uint8_t ADC_CONFIG_REG = 0x01;
+const uint8_t ADC_DATA_REG = 0x00;
+
+const float ADC_LSB_V = 0.000125f;
+const float ADC_SUPPLY_V = 3.3f;
+
+const float ADC_NEGATIVE_TOLERANCE_V = 0.002f;
+const float ADC_INPUT_TOLERANCE_V = 0.01f;
+
+static_assert(GAIN_ONE == 0x0200, "Unexpected ADS1115 gain encoding");
+
+const uint32_t SERIAL_BAUD = 115200;
+const uint32_t WEB_REFRESH_MS = 1000;
+
+const bool SERIAL_LIVE_OUTPUT = true;
+const bool SERIAL_IDLE_OUTPUT = true;
+const bool SERIAL_EVENTS = true;
+
+const uint32_t SERIAL_IDLE_MS = 1000;
+
+const double MIN_EPOCH = 1700000000.0;
+const double MAX_EPOCH = 4102444800.0;
+
+// Phase names (defined in state.cpp)
+extern const char *methods[];
